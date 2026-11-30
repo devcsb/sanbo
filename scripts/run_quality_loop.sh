@@ -104,9 +104,9 @@ esac
 
 case "$build_mode" in
   release|all)
-    expected_release_version="0.9.5+19"
+    expected_release_version="0.9.6+20"
     expected_version_name="${expected_release_version%%+*}"
-    release_evidence="docs/release/2026-11-07-measurement-privacy-release.md"
+    release_evidence="docs/release/2026-12-01-map-resource-release.md"
     actual_release_version="$(sed -n 's/^version: //p' pubspec.yaml | head -1)"
     if [[ "$actual_release_version" != "$expected_release_version" ]]; then
       echo "release version mismatch: expected $expected_release_version" >&2
