@@ -312,7 +312,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('pending tile requests finish safely after the map is removed', (
+  testWidgets('pending tile requests stop safely when the map is removed', (
     tester,
   ) async {
     final pending = Completer<void>();
@@ -328,7 +328,7 @@ void main() {
     await tester.pump();
     expect(client.requests, greaterThan(0));
     await tester.pumpWidget(const SizedBox.shrink());
-    expect(client.closed, isFalse);
+    expect(client.closed, isTrue);
     pending.complete();
     await tester.pump();
     await tester.pump();
