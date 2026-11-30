@@ -108,7 +108,7 @@ class _RouteMapState extends State<RouteMap> {
         oldWidget.offlinePreview != widget.offlinePreview ||
         oldWidget.tileHttpClientFactory != widget.tileHttpClientFactory) {
       _basemapGeneration++;
-      // The replaced TileLayer disposes its provider after its requests finish.
+      // The replaced TileLayer disposes its provider and aborts its requests.
       _tileProvider = null;
       _basemapUnavailable = false;
       _statusScheduled = false;

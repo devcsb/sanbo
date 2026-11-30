@@ -71,7 +71,6 @@ class CartoTileProvider extends TileProvider {
 
   void _closeIfIdle() {
     if (_disposing && _active == 0 && !_disposed.isCompleted) {
-      _client.close();
       _disposed.complete();
     }
   }
@@ -79,6 +78,7 @@ class CartoTileProvider extends TileProvider {
   @override
   Future<void> dispose() {
     _disposing = true;
+    _client.close();
     _closeIfIdle();
     return _disposed.future;
   }

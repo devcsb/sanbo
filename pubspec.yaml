@@ -1,7 +1,7 @@
 name: sanbo
 description: 산책 분 단위 동선·속도·장소·활동 추정 개인 로그 (공개 지도 기반)
 publish_to: "none"
-version: 0.9.5+19
+version: 0.9.6+20
 
 environment:
   sdk: ^3.12.2
@@ -24,7 +24,7 @@ dependencies:
   permission_handler: ^11.4.0
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
-  http: ^1.2.2
+  http: ^1.6.0
   file_selector: ^1.1.0
   timezone: ^0.10.1
   health: ^13.3.2

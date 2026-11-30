@@ -8,12 +8,12 @@ void main() {
     () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       final release = File(
-        'docs/release/2026-11-07-measurement-privacy-release.md',
+        'docs/release/2026-12-01-map-resource-release.md',
       ).readAsStringSync();
 
-      expect(pubspec, contains('version: 0.9.5+19'));
+      expect(pubspec, contains('version: 0.9.6+20'));
       for (final contract in [
-        '0.9.5+19',
+        '0.9.6+20',
         'app-release.aab',
         'app-arm64-v8a-release.apk',
         'SHA-256',

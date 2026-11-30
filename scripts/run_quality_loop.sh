@@ -25,8 +25,12 @@ if [[ "$build_mode" == "release" || "$build_mode" == "all" ]] &&
 fi
 
 carto_define_dir=""
+test_report=""
 cleanup_carto_defines() {
   local result=$?
+  if [[ -n "$test_report" ]]; then
+    rm -f "$test_report"
+  fi
   if [[ -n "$carto_define_dir" ]]; then
     rm -f "$carto_define_dir/carto.json"
     rmdir "$carto_define_dir"
@@ -87,7 +91,9 @@ step "Dart static analysis"
 flutter analyze --no-pub
 
 step "Full Flutter test suite"
-flutter test --no-pub --concurrency=1
+test_report="$(mktemp "${TMPDIR:-/tmp}/sanbo-test-report.XXXXXX")"
+flutter test --no-pub --concurrency=1 --file-reporter="json:$test_report"
+python3 scripts/verify_flutter_test_report.py "$test_report"
 
 case "$build_mode" in
   debug|all)
@@ -98,9 +104,9 @@ esac
 
 case "$build_mode" in
   release|all)
-    expected_release_version="0.9.5+19"
+    expected_release_version="0.9.6+20"
     expected_version_name="${expected_release_version%%+*}"
-    release_evidence="docs/release/2026-11-07-measurement-privacy-release.md"
+    release_evidence="docs/release/2026-12-01-map-resource-release.md"
     actual_release_version="$(sed -n 's/^version: //p' pubspec.yaml | head -1)"
     if [[ "$actual_release_version" != "$expected_release_version" ]]; then
       echo "release version mismatch: expected $expected_release_version" >&2
