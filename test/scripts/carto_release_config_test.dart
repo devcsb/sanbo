@@ -110,7 +110,12 @@ void main() {
     });
   }
 
-  for (final scenario in ['no-key', 'key', 'build-failure']) {
+  for (final scenario in [
+    'no-key',
+    'key',
+    'build-failure',
+    'test-interrupted',
+  ]) {
     test(
       'debug gate passes defines privately and cleans up: $scenario',
       () async {
@@ -118,6 +123,9 @@ void main() {
         final scripts = Directory('${project.path}/scripts')..createSync();
         quality.copySync('${scripts.path}/run_quality_loop.sh');
         File(helper).copySync('${scripts.path}/prepare_carto_defines.py');
+        File(
+          'scripts/verify_flutter_test_report.py',
+        ).copySync('${scripts.path}/verify_flutter_test_report.py');
         File('${scripts.path}/verify_prd_trd.py').writeAsStringSync('pass\n');
         final bin = Directory('${temp.path}/bin')..createSync();
         final tmp = Directory('${temp.path}/tmp')..createSync();
@@ -140,6 +148,13 @@ exec "$REAL_PYTHON" "$@"
 printf '%s\n' "$@" >> "$CALLS"
 previous=""
 for argument in "$@"; do
+  if [[ "$argument" == --file-reporter=json:* && "$FAIL_TEST" != yes ]]; then
+    cat > "${argument#--file-reporter=json:}" <<'REPORT'
+{"type":"testStart","test":{"id":1}}
+{"type":"testDone","testID":1,"result":"success","skipped":false,"hidden":false}
+{"type":"done","success":true}
+REPORT
+  fi
   if [[ "$previous" == --dart-define-from-file ]]; then
     cp "$argument" "$DEFINE_CAPTURE"
   fi
@@ -163,19 +178,24 @@ if [[ "$1" == build && "$FAIL_BUILD" == yes ]]; then exit 73; fi
             'CALLS': calls.path,
             'DEFINE_CAPTURE': capture.path,
             'FAIL_BUILD': scenario == 'build-failure' ? 'yes' : 'no',
+            'FAIL_TEST': scenario == 'test-interrupted' ? 'yes' : 'no',
             'CARTO_BASEMAP_KEY': scenario == 'no-key' ? '' : secret,
             'REAL_PYTHON': (python.stdout as String).trim(),
           },
         );
         expect(
           result.exitCode,
-          scenario == 'build-failure' ? 73 : 0,
+          scenario == 'build-failure'
+              ? 73
+              : scenario == 'test-interrupted'
+              ? 1
+              : 0,
           reason: '${result.stdout}${result.stderr}',
         );
         final arguments = calls.readAsStringSync();
         expect(arguments, isNot(contains(secret)));
         expect('${result.stdout}${result.stderr}', isNot(contains(secret)));
-        if (scenario == 'no-key') {
+        if (scenario == 'no-key' || scenario == 'test-interrupted') {
           expect(arguments, isNot(contains('--dart-define-from-file')));
           expect(capture.existsSync(), isFalse);
         } else {
@@ -183,6 +203,10 @@ if [[ "$1" == build && "$FAIL_BUILD" == yes ]]; then exit 73; fi
           expect(jsonDecode(capture.readAsStringSync()), {
             'CARTO_BASEMAP_KEY': secret,
           });
+        }
+        if (scenario == 'test-interrupted') {
+          expect(arguments, isNot(contains('--debug')));
+          expect(result.stdout, isNot(contains('[quality] PASS')));
         }
         expect(tmp.listSync(), isEmpty);
       },
