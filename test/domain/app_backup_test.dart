@@ -87,6 +87,37 @@ void main() {
     expect(() => AppBackupCodec.decode(raw), throwsFormatException);
   });
 
+  test('byte and text imports agree on v1/v2 Unicode and reordered fields', () {
+    for (final version in [1, 2]) {
+      final raw = jsonEncode({
+        'tables': {
+          ...emptyTables,
+          'location_samples': [
+            for (final id in ['같은 ID', '같은 ID', '다른 ID', '같은 ID'])
+              {
+                'session_id': id,
+                'extra': [
+                  for (var i = 0; i < 135; i++) {'k$i': i},
+                ],
+              },
+          ],
+          'minute_windows': [
+            {'user_exclusion_id': null, 'user_note': '문자 " } [ 🌱'},
+          ],
+        },
+        'exported_at': '2026-05-01T00:00:00Z',
+        'database_schema_version': 6,
+        'backup_schema_version': version,
+        'export_kind': 'sanbo_backup',
+      });
+      final bytes = Uint8List.fromList([0xef, 0xbb, 0xbf, ...utf8.encode(raw)]);
+      expect(
+        AppBackupCodec.decodeBytes(bytes).tables,
+        AppBackupCodec.decode(raw).tables,
+      );
+    }
+  });
+
   test('rejects missing tables and invalid UTF-8', () {
     final missingTable = jsonEncode({
       'export_kind': 'sanbo_backup',

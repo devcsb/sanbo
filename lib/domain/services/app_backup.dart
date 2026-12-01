@@ -63,20 +63,40 @@ abstract final class AppBackupCodec {
     if (bytes.length > maxBackupBytes) {
       throw const FormatException('백업 파일이 50MB 제한을 초과합니다');
     }
-    return _decodeValidated(utf8.decode(bytes, allowMalformed: false));
+    // The JSON decoder creates fresh strings for repeated column names.
+    // Share a bounded set while decoding rows, without retaining free-text values.
+    final columns = <String, String>{};
+    String? lastSessionId;
+    String sharedColumn(String name) {
+      // Unknown columns stay compatible. Cap the cache for irregular files.
+      return columns[name] ??
+          (columns.length < 128 ? columns.putIfAbsent(name, () => name) : name);
+    }
+
+    final decoder = JsonDecoder((key, value) {
+      if (key == 'session_id' && value is String) {
+        if (value != lastSessionId) lastSessionId = value;
+        return lastSessionId;
+      }
+      if (key is int && value is Map<String, dynamic>) {
+        return {
+          for (final entry in value.entries)
+            sharedColumn(entry.key): entry.value,
+        };
+      }
+      return value;
+    });
+    return _validate(utf8.decoder.fuse(decoder).convert(bytes));
   }
 
   static AppBackupArchive decode(String raw) {
     if (utf8.encode(raw).length > maxBackupBytes) {
       throw const FormatException('백업 파일이 50MB 제한을 초과합니다');
     }
-    return _decodeValidated(raw);
+    return _validate(jsonDecode(raw));
   }
 
-  // decodeBytes already checked the original UTF-8 byte length. Avoid encoding
-  // a near-limit file a second time just to repeat that allocation/check.
-  static AppBackupArchive _decodeValidated(String raw) {
-    final decoded = jsonDecode(raw);
+  static AppBackupArchive _validate(Object? decoded) {
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('백업 최상위 형식이 올바르지 않습니다');
     }
@@ -116,7 +136,7 @@ abstract final class AppBackupCodec {
       final rows = <Map<String, Object?>>[
         for (final row in rawRows)
           if (row is Map<String, dynamic>)
-            Map<String, Object?>.from(row)
+            row
           else
             throw FormatException('$name 행 형식이 올바르지 않습니다'),
       ];

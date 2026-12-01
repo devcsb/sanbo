@@ -760,6 +760,62 @@ void main() {
     },
   );
 
+  test(
+    'late invalid window rolls back flushed batches and a retry keeps unique samples',
+    () async {
+      final target = await openTestRepository();
+      addTearDown(target.close);
+      await seedCompletedTwoMinuteWalk(target);
+      const rowCount = 2050;
+      final clock = DateTime.utc(2026, 8, 21);
+      final before = await target.createBackupJson(exportedAt: clock);
+      final backup = jsonDecode(before) as Map<String, dynamic>;
+      final tables = _tables(backup);
+      final session =
+          (tables['sessions'] as List).single as Map<String, dynamic>;
+      session.addAll({
+        'id': 'large-restore',
+        'started_at': clock.toIso8601String(),
+        'ended_at': clock.add(const Duration(days: 2)).toIso8601String(),
+      });
+      final sample = (tables['location_samples'] as List).first as Map;
+      final samples = [
+        for (var i = 0; i < rowCount; i++)
+          {
+            ...sample,
+            'session_id': 'large-restore',
+            'ts': clock.add(Duration(seconds: i)).toIso8601String(),
+          },
+      ];
+      tables['location_samples'] = [...samples, samples.first];
+      final window = (tables['minute_windows'] as List).first as Map;
+      final windows = [
+        for (var i = 0; i < rowCount; i++)
+          {
+            ...window,
+            'session_id': 'large-restore',
+            'user_exclusion_id': null,
+            'partial': 0,
+            'duration_s': 60,
+            'window_start': clock.add(Duration(minutes: i)).toIso8601String(),
+          },
+      ];
+      tables['minute_windows'] = [...windows, windows.first];
+      tables['route_exclusions'] = [];
+      await expectLater(
+        target.importBackupJson(jsonEncode(backup)),
+        throwsFormatException,
+      );
+      expect(await target.createBackupJson(exportedAt: clock), before);
+      tables['minute_windows'] = windows;
+      final result = await target.importBackupJson(jsonEncode(backup));
+      expect(result.importedSamples, rowCount);
+      expect(result.importedWindows, rowCount);
+      expect((await target.getSamples('large-restore')).length, rowCount);
+      expect((await target.getWindows('large-restore')).length, rowCount);
+    },
+  );
+
   test('empty v2 backup imports without writing rows', () async {
     final target = await openTestRepository();
     addTearDown(target.close);
