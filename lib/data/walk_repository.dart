@@ -1641,7 +1641,9 @@ WHERE w.session_id = ?
 
       var importedSamples = 0;
       final sampleKeys = <String>{};
-      final sampleBatch = txn.batch();
+      // Amortize channel calls across small GPS rows in the restore transaction.
+      const sampleBatchRows = 2048;
+      var sampleBatch = txn.batch();
       for (final rawSample in archive.table('location_samples')) {
         final sessionId = _requiredString(
           rawSample,
@@ -1681,8 +1683,12 @@ WHERE w.session_id = ?
           'is_filtered_out': isFilteredOut,
         });
         importedSamples++;
+        if (sampleBatch.length == sampleBatchRows) {
+          await sampleBatch.commit(noResult: true);
+          sampleBatch = txn.batch();
+        }
       }
-      await sampleBatch.commit(noResult: true);
+      if (sampleBatch.length > 0) await sampleBatch.commit(noResult: true);
 
       final placeIdMap = <int, int>{};
       for (final sourceId in referencedSourcePlaceIds) {
@@ -1727,7 +1733,9 @@ WHERE w.session_id = ?
 
       var importedWindows = 0;
       final windowKeys = <String>{};
-      final windowBatch = txn.batch();
+      // Windows can contain long evidence and notes, so send fewer at once.
+      const windowBatchRows = 256;
+      var windowBatch = txn.batch();
       for (final rawWindow in archive.table('minute_windows')) {
         final sessionId = _requiredString(
           rawWindow,
@@ -1906,8 +1914,12 @@ WHERE w.session_id = ?
           'user_exclusion_id': userExclusionId,
         });
         importedWindows++;
+        if (windowBatch.length == windowBatchRows) {
+          await windowBatch.commit(noResult: true);
+          windowBatch = txn.batch();
+        }
       }
-      await windowBatch.commit(noResult: true);
+      if (windowBatch.length > 0) await windowBatch.commit(noResult: true);
 
       final foreignKeyErrors = await txn.rawQuery('PRAGMA foreign_key_check');
       if (foreignKeyErrors.isNotEmpty) {

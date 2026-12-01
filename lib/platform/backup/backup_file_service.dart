@@ -203,8 +203,10 @@ class PlatformBackupFileService implements BackupFileService {
         if (!p.isWithin(root, canonical)) {
           throw const FormatException('백업 임시 파일의 위치가 올바르지 않아요');
         }
+        final ownedFile = File(canonical);
         final bytes = await readLimitedBackup(
-          File(canonical).openRead(),
+          ownedFile.openRead(),
+          ownedFileLength: await ownedFile.length(),
           cancelled: cancellation.future,
         );
         return PickedBackupFile(name: name, bytes: bytes);
@@ -261,35 +263,56 @@ Future<Uint8List> readLimitedBackup(
   int maxBytes = maxBackupBytes,
   Duration timeout = const Duration(seconds: 30),
   Future<void>? cancelled,
+  // Actual filesystem length of the completed app-owned copy, never a
+  // document provider's advertised size. Other sources grow as bytes arrive.
+  int? ownedFileLength,
 }) async {
+  if (ownedFileLength != null &&
+      (ownedFileLength < 0 || ownedFileLength > maxBytes)) {
+    throw const FormatException('백업 파일이 50MiB 제한을 초과해요');
+  }
   final iterator = StreamIterator(stream);
-  final output = BytesBuilder(copy: false);
+  final fixed = ownedFileLength == null ? null : Uint8List(ownedFileLength);
+  final chunks = fixed == null ? BytesBuilder(copy: false) : null;
   final watch = Stopwatch()..start();
   var stopped = false;
-  final stop = cancelled?.then((_) {
-    stopped = true;
-    return false;
-  });
-  try {
-    while (true) {
-      final remaining = timeout - watch.elapsed;
-      if (remaining <= Duration.zero) {
+  var length = 0;
+  Future<Uint8List> readAll() async {
+    while (await iterator.moveNext()) {
+      if (stopped || watch.elapsed >= timeout) {
         throw TimeoutException('백업 파일 읽기 시간이 초과됐어요');
       }
-      final next = await Future.any<bool>([
-        iterator.moveNext(),
-        ?stop,
-      ]).timeout(remaining);
-      if (stopped) throw PlatformException(code: 'import_cancelled');
-      if (!next) break;
       final chunk = iterator.current;
-      if (chunk.length > maxBytes - output.length) {
+      if (chunk.length > maxBytes - length) {
         throw const FormatException('백업 파일이 50MiB 제한을 초과해요');
       }
-      output.add(chunk);
+      if (fixed != null) {
+        if (chunk.length > fixed.length - length) {
+          throw const FormatException('백업 파일 크기가 읽는 동안 바뀌었어요');
+        }
+        fixed.setRange(length, length + chunk.length, chunk);
+      } else {
+        chunks!.add(chunk);
+      }
+      length += chunk.length;
     }
-    return output.takeBytes();
+    if (stopped) throw PlatformException(code: 'import_cancelled');
+    if (fixed != null && length != fixed.length) {
+      throw const FormatException('백업 파일 크기가 읽는 동안 바뀌었어요');
+    }
+    return fixed ?? chunks!.takeBytes();
+  }
+
+  try {
+    return await Future.any<Uint8List>([
+      readAll(),
+      if (cancelled != null)
+        cancelled.then<Uint8List>(
+          (_) => throw PlatformException(code: 'import_cancelled'),
+        ),
+    ]).timeout(timeout);
   } finally {
+    stopped = true;
     await iterator.cancel();
   }
 }

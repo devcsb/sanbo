@@ -597,6 +597,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       // Parsing can expand a near-limit JSON file several times in memory.
       // Do it once off the UI isolate, then reuse the validated archive for
       // both the confirmation preview and the transactional import.
+      final fileName = picked.name;
       final archive = await compute(AppBackupCodec.decodeBytes, picked.bytes);
       if (!context.mounted) return;
       final sessionCount = archive.table('sessions').length;
@@ -613,7 +614,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           title: const Text('백업 가져오기'),
           content: Text(
-            '${picked.name}\n\n산책 $sessionCount개를 확인했습니다. 기존 기록은 지우지 않고, 같은 산책 ID는 건너뜁니다.',
+            '$fileName\n\n산책 $sessionCount개를 확인했습니다. 기존 기록은 지우지 않고, 같은 산책 ID는 건너뜁니다.',
           ),
           actions: [
             TextButton(

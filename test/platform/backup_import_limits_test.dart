@@ -18,6 +18,33 @@ void main() {
       expect(closed, isTrue);
     },
   );
+  test(
+    'owned cache length matches the bytes delivered across chunks',
+    () async {
+      Stream<List<int>> input() => Stream.fromIterable([
+        [1, 2],
+        [3],
+      ]);
+      expect(
+        await readLimitedBackup(input(), maxBytes: 3, ownedFileLength: 3),
+        [1, 2, 3],
+      );
+      for (final size in [0, 2, 4]) {
+        await expectLater(
+          readLimitedBackup(input(), maxBytes: 8, ownedFileLength: size),
+          throwsFormatException,
+        );
+      }
+      var opened = false;
+      final stream = StreamController<List<int>>(onListen: () => opened = true);
+      await expectLater(
+        readLimitedBackup(stream.stream, maxBytes: 3, ownedFileLength: 4),
+        throwsFormatException,
+      );
+      expect(opened, isFalse);
+      unawaited(stream.close());
+    },
+  );
   test('whole read timeout closes the source', () async {
     var closed = false;
     final stream = StreamController<List<int>>(onCancel: () => closed = true);
