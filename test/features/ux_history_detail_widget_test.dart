@@ -14,10 +14,12 @@ import 'package:sanbo/domain/models/route_exclusion.dart';
 import 'package:sanbo/domain/models/tracking_mode.dart';
 import 'package:sanbo/domain/pipeline/segment_merger.dart';
 import 'package:sanbo/domain/services/session_pipeline.dart';
+import 'package:sanbo/features/history/daily_activity_panel.dart';
 import 'package:sanbo/features/history/history_screen.dart';
 import 'package:sanbo/features/history/history_providers.dart';
 import 'package:sanbo/features/home/session_controller.dart';
 import 'package:sanbo/features/session_detail/session_detail_screen.dart';
+import 'package:sanbo/features/session_detail/session_week_provider.dart';
 import 'package:sanbo/platform/location/location_engine.dart';
 import 'package:sanbo/platform/location/synthetic_location_engine.dart';
 import 'package:sanbo/shared/widgets/route_map.dart';
@@ -27,12 +29,35 @@ import '../helpers/test_db.dart';
 import '../helpers/route_exclusion_fixture.dart';
 
 Future<void> settle(WidgetTester tester) async {
-  await tester.pump();
-  await tester.runAsync(() async {
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-  });
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 1));
+  // SQLite runs outside the test clock. Wait for the visible screen's reads.
+  for (var attempt = 0; attempt < 500; attempt++) {
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+    final details = find.byType(SessionDetailScreen).evaluate();
+    if (details.isNotEmpty) {
+      final element = details.first;
+      final id = (element.widget as SessionDetailScreen).sessionId;
+      final container = ProviderScope.containerOf(element, listen: false);
+      if (container.read(sessionDetailProvider(id)).isLoading ||
+          container.read(sessionWeekSummaryProvider(id)).isLoading) {
+        continue;
+      }
+    }
+    final history = find.byType(HistoryScreen).evaluate();
+    if (history.isNotEmpty) {
+      final container = ProviderScope.containerOf(history.first, listen: false);
+      if (container.read(completedSessionsProvider).isLoading ||
+          (find.byType(DailyActivityPanel).evaluate().isNotEmpty &&
+              container.read(dailyActivityProvider).isLoading)) {
+        continue;
+      }
+    }
+    return;
+  }
+  fail('The visible history or detail screen did not finish loading.');
 }
 
 Future<void> waitForDetailReload(WidgetTester tester, String sessionId) async {
