@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.health.connect.client.HealthConnectClient
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodChannel
 
 internal const val notificationKindExtra = "sanbo_notification_kind"
@@ -94,6 +95,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Only the debug application supplies an additional platform view.
+        (application as? FlutterPlugin)?.let { flutterEngine.plugins.add(it) }
         backupExportHandler?.close()
         backupExportHandler = BackupExportHandler(this).also {
             it.attach(flutterEngine.dartExecutor.binaryMessenger)

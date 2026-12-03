@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -11,6 +12,7 @@ import '../../shared/widgets/app_motion.dart';
 import '../../shared/widgets/ui_bits.dart';
 import 'daily_activity_panel.dart';
 import 'history_providers.dart';
+import 'history_test_banner.dart';
 
 final completedSessionsProvider = FutureProvider<HistorySnapshot>((ref) async {
   ref.watch(historyTickProvider);
@@ -87,13 +89,31 @@ class HistoryScreen extends ConsumerWidget {
               );
             }
 
+            final testBanner = HistoryTestBanner.supported;
             return PageFrame(
               child: ListView.separated(
                 padding: EdgeInsets.zero,
-                itemCount: sessions.length + (snapshot.hasMore ? 2 : 1),
-                separatorBuilder: (_, index) =>
-                    SizedBox(height: index == 0 ? 20 : 10),
-                itemBuilder: (context, index) {
+                // A cached platform view could request or refresh an offscreen ad.
+                scrollCacheExtent: testBanner
+                    ? const ScrollCacheExtent.pixels(0)
+                    : null,
+                addAutomaticKeepAlives: !testBanner,
+                itemCount:
+                    sessions.length +
+                    (snapshot.hasMore ? 2 : 1) +
+                    (testBanner ? 1 : 0),
+                separatorBuilder: (_, index) {
+                  // The banner owns its spacing so a failed request leaves no gap.
+                  if (testBanner && index == 1) return const SizedBox.shrink();
+                  return SizedBox(height: index == 0 ? 20 : 10);
+                },
+                itemBuilder: (context, position) {
+                  if (testBanner && position == 2) {
+                    return const HistoryTestBanner();
+                  }
+                  final index = testBanner && position > 2
+                      ? position - 1
+                      : position;
                   if (index == 0) {
                     final stats = snapshot.stats;
                     final milestones =

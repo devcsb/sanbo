@@ -8,6 +8,7 @@ plugins {
 }
 
 dependencies {
+    debugImplementation("com.google.android.gms:play-services-ads:25.5.0")
     implementation("androidx.health.connect:connect-client:1.2.0-alpha02")
 }
 
